@@ -3,6 +3,7 @@
 <head>
 <script>
 (function () {
+  // 1. 允許直接託管與執行此程式的網域（不開放 Google 沙盒直接貼碼執行）
   const allowedHosts = [
     "localhost",
     "127.0.0.1",
@@ -11,11 +12,7 @@
     ".edu.tw"
   ];
 
-  // 精準允許 Google 協作平台「嵌入程式碼」的動態沙盒網域
-  function isGoogleSitesEmbedHost(host) {
-    return /^[a-z0-9-]+-atari-embeds\.googleusercontent\.com$/i.test(host || "");
-  }
-
+  // 2. 允許「嵌入顯示」的外部網站網域（協作中心／學校網域／官方頁面）
   const allowedEmbedDomains = [
     "tcvs.tc.edu.tw",
     ".edu.tw",
@@ -26,6 +23,11 @@
     "linyongruei0421-ctrl.github.io",
     "tcvs-in-ai-creation-club.github.io"
   ];
+
+  // 精準匹配 Google 協作平台的中繼沙盒框架
+  function isGoogleSitesEmbedHost(host) {
+    return /^[a-z0-9-]+-atari-embeds\.googleusercontent\.com$/i.test(host || "");
+  }
 
   function matchDomain(hostname, list) {
     const host = String(hostname || "").toLowerCase();
@@ -74,13 +76,10 @@
     inIframe = true;
   }
 
-  const isSitesCodeSandbox = inIframe && isGoogleSitesEmbedHost(currentHost);
-
   const isHostedValid =
     isFileProtocol ||
     isLocalAddress(currentHost) ||
-    matchDomain(currentHost, allowedHosts) ||
-    isSitesCodeSandbox;
+    matchDomain(currentHost, allowedHosts);
 
   let isEmbedValid = true;
   if (inIframe) {
