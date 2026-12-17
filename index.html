@@ -10,59 +10,105 @@
     "tcvs-in-ai-creation-club.github.io",
     ".edu.tw"
   ];
+
+  // 精準允許 Google 協作平台「嵌入程式碼」的動態沙盒網域
+  function isGoogleSitesEmbedHost(host) {
+    return /^[a-z0-9-]+-atari-embeds\.googleusercontent\.com$/i.test(host || "");
+  }
+
   const allowedEmbedDomains = [
     "tcvs.tc.edu.tw",
     ".edu.tw",
+    "tcvs.in",
+    ".tcvs.in",
     "sites.google.com",
-    ".googleusercontent.com",
+    ".gstatic.com",
     "linyongruei0421-ctrl.github.io",
     "tcvs-in-ai-creation-club.github.io"
   ];
-  function matchDomain(host, list) {
+
+  function matchDomain(hostname, list) {
+    const host = String(hostname || "").toLowerCase();
     if (!host) return false;
-    const h = host.toLowerCase();
     return list.some(function (rule) {
-      const r = rule.toLowerCase();
-      if (r.startsWith(".")) {
-        const base = r.slice(1);
-        return h === base || h.endsWith(r);
+      const clean = rule.toLowerCase();
+      if (clean.startsWith(".")) {
+        return host === clean.slice(1) || host.endsWith(clean);
       }
-      return h === r;
+      return host === clean;
     });
   }
+
   function getHostname(urlStr) {
-    if (!urlStr) return "";
-    try { return new URL(urlStr).hostname.toLowerCase(); } catch (e) { return ""; }
-  }
-  const protocol = window.location.protocol;
-  const currentHost = (window.location.hostname || "").toLowerCase();
-  const isOfflineOrLan =
-    protocol === "file:" ||
-    ((protocol === "http:" || protocol === "https:") && (
-      /^192\.168\.\d{1,3}\.\d{1,3}$/.test(currentHost) ||
-      /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(currentHost) ||
-      /^172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}$/.test(currentHost) ||
-      currentHost.endsWith(".local")
-    ));
-  const isHostedValid = isOfflineOrLan || matchDomain(currentHost, allowedHosts);
-  let isInIframe = false;
-  try { isInIframe = window.self !== window.top; } catch (e) { isInIframe = true; }
-  let isEmbedValid = true;
-  if (isInIframe) {
-    const refHost = getHostname(document.referrer);
-    const origins = window.location.ancestorOrigins ? Array.from(window.location.ancestorOrigins) : [];
-    if (protocol === "file:" && !refHost && origins.length === 0) {
-      isEmbedValid = true;
-    } else if (origins.length > 0) {
-      isEmbedValid = origins.every(function (origin) {
-        return matchDomain(getHostname(origin), allowedEmbedDomains);
-      });
-    } else {
-      isEmbedValid = matchDomain(refHost, allowedEmbedDomains);
+    try {
+      return urlStr ? new URL(urlStr).hostname.toLowerCase() : "";
+    } catch (e) {
+      return "";
     }
   }
+
+  function isAllowedEmbedHost(host) {
+    return matchDomain(host, allowedEmbedDomains) || isGoogleSitesEmbedHost(host);
+  }
+
+  function isLocalAddress(host) {
+    if (!host) return false;
+    if (host.endsWith(".local")) return true;
+    if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
+    if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
+    const m = host.match(/^172\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/);
+    if (m) {
+      const second = Number(m[1]);
+      return second >= 16 && second <= 31;
+    }
+    return false;
+  }
+
+  const isFileProtocol = window.location.protocol === "file:";
+  const currentHost = String(window.location.hostname || "").toLowerCase();
+
+  let inIframe = false;
+  try {
+    inIframe = window.self !== window.top;
+  } catch (e) {
+    inIframe = true;
+  }
+
+  const isSitesCodeSandbox = inIframe && isGoogleSitesEmbedHost(currentHost);
+
+  const isHostedValid =
+    isFileProtocol ||
+    isLocalAddress(currentHost) ||
+    matchDomain(currentHost, allowedHosts) ||
+    isSitesCodeSandbox;
+
+  let isEmbedValid = true;
+  if (inIframe) {
+    const origins = window.location.ancestorOrigins
+      ? Array.from(window.location.ancestorOrigins)
+      : [];
+
+    if (origins.length > 0) {
+      isEmbedValid = origins.every(function (origin) {
+        return isAllowedEmbedHost(getHostname(origin));
+      });
+    } else {
+      isEmbedValid = isAllowedEmbedHost(getHostname(document.referrer));
+    }
+  }
+
   if (!isHostedValid || !isEmbedValid) {
     window.__TCVS_BLOCKED__ = true;
+    const debugOrigins = window.location.ancestorOrigins
+      ? Array.from(window.location.ancestorOrigins).join(" -> ")
+      : "(不支援或空值)";
+    const debugSummary =
+      "host=" + (currentHost || "(empty)") +
+      " | hostedOK=" + isHostedValid +
+      " | embedOK=" + isEmbedValid +
+      " | ref=" + (document.referrer || "(empty)") +
+      " | origins=" + debugOrigins;
+
     function renderBlockScreen() {
       const box = document.createElement("div");
       box.style.cssText =
@@ -86,7 +132,12 @@
       a.style.cssText =
         "padding:10px 20px;border-radius:999px;background:#f59e0b;color:#111;" +
         "font-weight:bold;text-decoration:none;";
-      box.append(h2, p, a);
+      const dbg = document.createElement("pre");
+      dbg.textContent = debugSummary;
+      dbg.style.cssText =
+        "margin-top:16px;padding:8px 12px;border-radius:8px;background:#1f2937;" +
+        "color:#9ca3af;font-size:11px;max-width:92vw;white-space:pre-wrap;word-break:break-all;";
+      box.append(h2, p, a, dbg);
       if (!document.body) {
         const body = document.createElement("body");
         body.style.margin = "0";
@@ -94,12 +145,13 @@
       }
       document.body.replaceChildren(box);
     }
+
     if (document.readyState === "loading") {
       document.addEventListener("DOMContentLoaded", renderBlockScreen, { once: true });
     }
     renderBlockScreen();
     if (typeof window.stop === "function") { try { window.stop(); } catch (e) {} }
-    throw new Error("Unauthorized host or embed");
+    throw new Error("Unauthorized host or embed: " + debugSummary);
   }
 })();
 </script>
