@@ -158,7 +158,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="author" content="甲工115機械 林雍叡">
 <meta name="copyright" content="© 2026 製作：甲工115機械 林雍叡 ｜ 本作品採用創用 CC 姓名標示－非商業性－相同方式分享 4.0 國際授權條款（CC BY-NC-SA 4.0）授權。">
-<title>2026 臺中市立大甲工業高級中等學校 3D 校景地圖 (v3.9.9)</title>
+<title>2026 臺中市立大甲工業高級中等學校 3D 校景地圖 (v4.0.0)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -614,7 +614,7 @@
     <div class="hud-top-row">
       <div class="hud-badges-wrap">
         <span class="author-pill">
-          © 2026 製作：甲工115機械 林雍叡 ・ v3.9.9
+          © 2026 製作：甲工115機械 林雍叡 ・ v4.0.0
         </span>
         <button id="school-age-badge" title="點擊可循環預覽 90 / 95 / 100 週年校慶慶典特效">
           🎂 創校 89 週年
@@ -897,6 +897,7 @@
   // =========================================================================
   const textureCache = new Map();
   const emissiveWindowMaterials = [];
+  const gateBannerMaterials = [];
 
   function getCachedTexture(key, generatorFn) {
     if (!textureCache.has(key)) textureCache.set(key, generatorFn());
@@ -2204,28 +2205,390 @@
       try {
         switch (b.roofType) {
           case "gate": {
-            const pillars = [{ x: -7.8, h: 3.1, w: 0.95 }, { x: -3.6, h: 4.1, w: 1.15 }, { x: 3.6, h: 4.1, w: 1.15 }, { x: 7.8, h: 3.1, w: 0.95 }];
-            const welcomeRedMat = new THREE.MeshBasicMaterial({ map: createSignTexture("歡迎蒞臨大甲高工", "#b91c1c", "#fef08a", true) });
-            const noticeBlueMat = new THREE.MeshBasicMaterial({ map: createSignTexture("校園公告欄", "#e0f2fe", "#1e3a8a", true) });
+            // #1 校門口：保留外側兩座輔助柱與東南角迎賓島，只重製中央左右主門柱及伸縮門。
+            const pillars = [
+              { x: -7.8, h: 3.1, w: 0.95 },
+              { x: -3.6, h: 4.2, w: 1.55, d: 1.50, main: true },
+              { x:  3.6, h: 4.2, w: 1.55, d: 1.50, main: true },
+              { x:  7.8, h: 3.1, w: 0.95 }
+            ];
+
+            function createGateTileTexture(repeatX = 1, repeatY = 1) {
+              return getCachedTexture(`gate_tile_${repeatX}_${repeatY}`, () => {
+                const canvas = document.createElement("canvas");
+                canvas.width = 256; canvas.height = 256;
+                const ctx = canvas.getContext("2d");
+                ctx.fillStyle = "#594647"; // 深色勾縫
+                ctx.fillRect(0, 0, 256, 256);
+                const cols = 4, rows = 8, gap = 3;
+                const tw = 256 / cols, th = 256 / rows;
+                for (let r = 0; r < rows; r++) {
+                  for (let c = 0; c < cols; c++) {
+                    const jitter = ((r * 7 + c * 13) % 11) - 5;
+                    const rr = 192 + jitter, gg = 162 + jitter, bb = 164 + jitter;
+                    const x = c * tw + gap / 2, y = r * th + gap / 2;
+                    const grad = ctx.createLinearGradient(x, y, x + tw, y + th);
+                    grad.addColorStop(0, `rgb(${Math.min(255, rr + 6)},${Math.min(255, gg + 6)},${Math.min(255, bb + 6)})`);
+                    grad.addColorStop(0.55, `rgb(${rr},${gg},${bb})`);
+                    grad.addColorStop(1, `rgb(${Math.max(0, rr - 5)},${Math.max(0, gg - 5)},${Math.max(0, bb - 5)})`);
+                    ctx.fillStyle = grad;
+                    ctx.fillRect(x, y, tw - gap, th - gap);
+                    ctx.strokeStyle = "rgba(255,255,255,0.24)";
+                    ctx.lineWidth = 1;
+                    ctx.strokeRect(x + 1, y + 1, tw - gap - 2, th - gap - 2);
+                  }
+                }
+                const tex = new THREE.CanvasTexture(canvas);
+                tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+                tex.repeat.set(repeatX, repeatY);
+                tex.anisotropy = 8;
+                if (THREE.sRGBEncoding !== undefined) tex.encoding = THREE.sRGBEncoding;
+                return tex;
+              });
+            }
+
+            function createGateCapitalTexture() {
+              return getCachedTexture("gate_washed_pebble_vertical_grooves", () => {
+                // 依實景：灰白洗石子飾帶，上下有水平線腳，中段為直向凹槽。
+                const canvas = document.createElement("canvas");
+                canvas.width = 256; canvas.height = 192;
+                const ctx = canvas.getContext("2d");
+                const stone = ctx.createLinearGradient(0, 0, 256, 192);
+                stone.addColorStop(0, "#e0e1df");
+                stone.addColorStop(0.5, "#cfd2d2");
+                stone.addColorStop(1, "#e2e2df");
+                ctx.fillStyle = stone; ctx.fillRect(0, 0, 256, 192);
+                // 洗石子細顆粒
+                for (let i = 0; i < 1500; i++) {
+                  const x = (i * 73) % 256, y = (i * 41) % 192;
+                  ctx.fillStyle = i % 3 === 0 ? "rgba(93,103,111,0.20)" : "rgba(255,255,255,0.36)";
+                  ctx.fillRect(x, y, i % 5 === 0 ? 3 : 2, 2);
+                }
+                // 上下橫向線腳與陰影
+                ctx.fillStyle = "#eef0ee"; ctx.fillRect(0, 8, 256, 12);
+                ctx.fillStyle = "rgba(92,101,108,0.30)"; ctx.fillRect(0, 20, 256, 4);
+                ctx.fillStyle = "#e7e9e7"; ctx.fillRect(0, 27, 256, 9);
+                ctx.fillStyle = "rgba(92,101,108,0.22)"; ctx.fillRect(0, 158, 256, 4);
+                ctx.fillStyle = "#f0f1ef"; ctx.fillRect(0, 164, 256, 12);
+                ctx.fillStyle = "rgba(92,101,108,0.28)"; ctx.fillRect(0, 177, 256, 4);
+                // 七道直向凹槽，保留洗石子明暗顆粒
+                const count = 7, step = 256 / count;
+                for (let i = 0; i < count; i++) {
+                  const x = i * step + 7, width = step - 14;
+                  ctx.fillStyle = "rgba(101,111,120,0.34)";
+                  ctx.fillRect(x, 39, width, 116);
+                  ctx.fillStyle = "rgba(255,255,255,0.58)";
+                  ctx.fillRect(x + 2, 40, 3, 113);
+                  ctx.fillStyle = "rgba(83,94,104,0.34)";
+                  ctx.fillRect(x + width - 4, 40, 3, 113);
+                }
+                const tex = new THREE.CanvasTexture(canvas);
+                tex.anisotropy = 8;
+                if (THREE.sRGBEncoding !== undefined) tex.encoding = THREE.sRGBEncoding;
+                return tex;
+              });
+            }
+
+            function createGateRoofTileTexture() {
+              return getCachedTexture("gate_roof_red_brown_barrel_tiles", () => {
+                const canvas = document.createElement("canvas");
+                canvas.width = 256; canvas.height = 256;
+                const ctx = canvas.getContext("2d");
+                ctx.fillStyle = "#61201d"; ctx.fillRect(0, 0, 256, 256);
+                const waves = 12, ww = 256 / waves;
+                for (let i = 0; i < waves; i++) {
+                  const x = i * ww;
+                  const grad = ctx.createLinearGradient(x, 0, x + ww, 0);
+                  grad.addColorStop(0, "#5b1b19");
+                  grad.addColorStop(0.24, "#8b2a25");
+                  grad.addColorStop(0.48, "#c04a42");
+                  grad.addColorStop(0.68, "#a63832");
+                  grad.addColorStop(1, "#591a18");
+                  ctx.fillStyle = grad; ctx.fillRect(x, 0, ww, 256);
+                  ctx.strokeStyle = "rgba(245,190,160,0.24)";
+                  ctx.lineWidth = 2;
+                  ctx.beginPath(); ctx.moveTo(x + ww * 0.35, 0); ctx.lineTo(x + ww * 0.35, 256); ctx.stroke();
+                }
+                for (let y = 28; y < 256; y += 32) {
+                  ctx.fillStyle = "rgba(38,8,8,0.28)"; ctx.fillRect(0, y, 256, 3);
+                  ctx.fillStyle = "rgba(255,210,185,0.12)"; ctx.fillRect(0, y + 3, 256, 1);
+                }
+                const tex = new THREE.CanvasTexture(canvas);
+                tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+                tex.repeat.set(1.6, 1.6);
+                tex.anisotropy = 8;
+                if (THREE.sRGBEncoding !== undefined) tex.encoding = THREE.sRGBEncoding;
+                return tex;
+              });
+            }
+
+            function createGateBannerTexture(leftText, leftColor, rightText, rightColor) {
+              const key = `gate_banner_${leftText}_${leftColor}_${rightText}_${rightColor}`;
+              return getCachedTexture(key, () => {
+                const canvas = document.createElement("canvas");
+                canvas.width = 512; canvas.height = 1024;
+                const ctx = canvas.getContext("2d");
+                const bg = ctx.createLinearGradient(0, 0, 512, 1024);
+                bg.addColorStop(0, "#b92329"); bg.addColorStop(0.48, "#ad1b22"); bg.addColorStop(1, "#99151d");
+                ctx.fillStyle = bg; ctx.fillRect(0, 0, 512, 1024);
+                const gloss = ctx.createLinearGradient(0, 0, 512, 0);
+                gloss.addColorStop(0, "rgba(255,255,255,0.16)");
+                gloss.addColorStop(0.48, "rgba(255,255,255,0.025)");
+                gloss.addColorStop(1, "rgba(0,0,0,0.12)");
+                ctx.fillStyle = gloss; ctx.fillRect(0, 0, 512, 1024);
+                ctx.strokeStyle = "rgba(67,8,10,0.52)"; ctx.lineWidth = 5; ctx.strokeRect(3, 3, 506, 1018);
+                ctx.strokeStyle = "rgba(255,218,173,0.16)"; ctx.lineWidth = 1; ctx.strokeRect(11, 11, 490, 1002);
+
+                function drawVerticalColumn(text, centerX, color) {
+                  const tokens = [];
+                  let cursor = 0;
+                  for (const ch of Array.from(text)) {
+                    if (ch === " ") cursor += 0.55;
+                    else { tokens.push({ ch, pos: cursor }); cursor += 1; }
+                  }
+                  const maxPos = Math.max(1, tokens.length ? tokens[tokens.length - 1].pos : 1);
+                  const topPad = 105, span = 814;
+                  ctx.font = "bold 72px 'DFKai-SB','BiauKai','Kaiti TC','STKaiti','KaiTi','Noto Serif TC',serif";
+                  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+                  ctx.fillStyle = color;
+                  ctx.shadowColor = color.toLowerCase() === "#171313" ? "rgba(0,0,0,0.28)" : "rgba(20,0,0,0.55)";
+                  ctx.shadowBlur = 4; ctx.shadowOffsetX = 1; ctx.shadowOffsetY = 3;
+                  tokens.forEach(({ ch, pos }) => ctx.fillText(ch, centerX, topPad + (pos / maxPos) * span));
+                  ctx.shadowColor = "transparent"; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+                }
+                drawVerticalColumn(leftText, 156, leftColor);
+                drawVerticalColumn(rightText, 356, rightColor);
+                const tex = new THREE.CanvasTexture(canvas);
+                tex.anisotropy = 8;
+                if (THREE.sRGBEncoding !== undefined) tex.encoding = THREE.sRGBEncoding;
+                return tex;
+              });
+            }
+
+            function createGateHipRoofGeometry(width, depth) {
+              // 四坡屋面；簷口中段略低、四角上翹，形成照片中的波浪飛簷輪廓。
+              const positions = [], uvs = [];
+              const hw = width / 2, hd = depth / 2, ridge = width * 0.25;
+              const fl = [-hw, 0.13, hd], fm = [0, 0.035, hd], fr = [hw, 0.13, hd];
+              const bl = [-hw, 0.13, -hd], bm = [0, 0.035, -hd], br = [hw, 0.13, -hd];
+              const rl = [-ridge, 0.66, 0], rr = [ridge, 0.66, 0];
+              function uvFor(p) { return [p[0] / width + 0.5, p[2] / depth + 0.5]; }
+              function tri(a, b, c) {
+                positions.push(...a, ...b, ...c);
+                uvs.push(...uvFor(a), ...uvFor(b), ...uvFor(c));
+              }
+              function fan(center, ring) {
+                for (let i = 0; i < ring.length; i++) tri(center, ring[i], ring[(i + 1) % ring.length]);
+              }
+              // 正、背兩個長坡與左右兩個短坡
+              fan([0, 0.36, hd * 0.42], [fl, fm, fr, rr, rl]);
+              fan([0, 0.36, -hd * 0.42], [br, bm, bl, rl, rr]);
+              fan([-hw * 0.42, 0.37, 0], [bl, fl, rl]);
+              fan([hw * 0.42, 0.37, 0], [fr, br, rr]);
+              const geo = new THREE.BufferGeometry();
+              geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+              geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+              geo.computeVertexNormals();
+              return geo;
+            }
+
+            function createSafetyBollard(height = 0.82) {
+              const bollard = new THREE.Group();
+              const orangeMat = new THREE.MeshStandardMaterial({ color: "#f28c16", roughness: 0.62, metalness: 0.05 });
+              const whiteMat = new THREE.MeshStandardMaterial({ color: "#f8fafc", emissive: "#cbd5e1", emissiveIntensity: 0.12, roughness: 0.35 });
+              const base = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.08, 16), orangeMat);
+              base.position.y = 0.04; bollard.add(base);
+              const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.060, 0.075, height, 16), orangeMat);
+              shaft.position.y = height / 2 + 0.07; bollard.add(shaft);
+              [0.42, 0.66, 0.88].forEach((ratio) => {
+                const band = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.064, 0.085, 16), whiteMat);
+                band.position.y = 0.07 + height * ratio; bollard.add(band);
+              });
+              const cap = new THREE.Mesh(new THREE.SphereGeometry(0.061, 12, 8), orangeMat);
+              cap.position.y = height + 0.07; bollard.add(cap);
+              return bollard;
+            }
+
+            function createMainGatePillar(side, p) {
+              const pillar = new THREE.Group();
+              const w = p.w, d = p.d, h = p.h;
+              // 實景柱身幾乎一路貼磚至地面，僅保留低矮、細微外挑的同色系基座。
+              const baseH = 0.26, capH = 0.62, shaftH = h - baseH - capH;
+              // 約 7 欄 × 14 列小方磚，深色勾縫與淡粉藕色細微色差。
+              const tileMat = new THREE.MeshLambertMaterial({ map: createGateTileTexture(1.75, 1.75) });
+              const baseTileMat = new THREE.MeshLambertMaterial({ map: createGateTileTexture(1.75, 0.22) });
+              const capitalMat = new THREE.MeshLambertMaterial({ map: createGateCapitalTexture() });
+              const soffitMat = new THREE.MeshLambertMaterial({ color: "#cbd0d1" });
+              const capitalTrimMat = new THREE.MeshLambertMaterial({ color: "#e1e3e1" });
+              const roofMat = new THREE.MeshLambertMaterial({ map: createGateRoofTileTexture(), side: THREE.DoubleSide });
+              const finialMat = new THREE.MeshStandardMaterial({ color: "#74171b", roughness: 0.42, metalness: 0.18 });
+
+              // 依照片縮小基座高差，保留上下兩道同色系貼磚收邊。
+              const baseBottom = createBox(w + 0.16, 0.14, d + 0.16, baseTileMat, 0, 0.07, 0);
+              const baseTop = createBox(w + 0.08, 0.12, d + 0.08, tileMat, 0, 0.20, 0);
+              [baseBottom, baseTop].forEach((mesh) => { mesh.castShadow = true; mesh.receiveShadow = true; pillar.add(mesh); });
+
+              // 淡粉藕色小方磚柱身，從低矮基座一路延伸至洗石子柱頭。
+              const shaft = createBox(w, shaftH, d, tileMat, 0, baseH + shaftH / 2, 0);
+              shaft.castShadow = true; shaft.receiveShadow = true; pillar.add(shaft);
+
+              // 灰白洗石子柱頭：上下橫向線腳＋中段七道垂直凹槽。
+              const capY = baseH + shaftH;
+              const capital = createBox(w + 0.08, capH, d + 0.08, capitalMat, 0, capY + capH / 2, 0);
+              capital.castShadow = true; capital.receiveShadow = true; pillar.add(capital);
+              const lowerMould = createBox(w + 0.14, 0.075, d + 0.14, capitalTrimMat, 0, capY + 0.065, 0);
+              const upperMould = createBox(w + 0.20, 0.085, d + 0.20, capitalTrimMat, 0, h - 0.055, 0);
+              lowerMould.castShadow = upperMould.castShadow = true;
+              pillar.add(lowerMould, upperMould);
+
+              // 淺灰厚實飛簷底板，從實景可見的洗石子簷底外挑。
+              const soffit = createBox(w + 1.08, 0.23, d + 1.08, soffitMat, 0, h + 0.105, 0);
+              soffit.castShadow = true; soffit.receiveShadow = true; pillar.add(soffit);
+
+              // 紅褐波浪筒瓦四坡飛簷頂，簷口四角上翹並以圓筒瓦收邊。
+              const roofWidth = w + 1.24, roofDepth = d + 1.24;
+              const roof = new THREE.Mesh(createGateHipRoofGeometry(roofWidth, roofDepth), roofMat);
+              roof.position.y = h + 0.08; roof.castShadow = true; roof.receiveShadow = true; pillar.add(roof);
+              const halfW = roofWidth / 2, halfD = roofDepth / 2;
+              const eaveCurves = [
+                [[-halfW, 0.13, halfD], [0, 0.035, halfD], [halfW, 0.13, halfD]],
+                [[halfW, 0.13, -halfD], [0, 0.035, -halfD], [-halfW, 0.13, -halfD]],
+                [[-halfW, 0.13, -halfD], [-halfW, 0.035, 0], [-halfW, 0.13, halfD]],
+                [[halfW, 0.13, halfD], [halfW, 0.035, 0], [halfW, 0.13, -halfD]]
+              ];
+              eaveCurves.forEach((pts) => {
+                const curve = new THREE.CatmullRomCurve3(pts.map((v) => new THREE.Vector3(v[0], v[1], v[2])));
+                const roll = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.055, 8, false), roofMat);
+                roll.position.y = h + 0.08; roll.castShadow = true; pillar.add(roll);
+              });
+              const ridgeCap = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, w * 0.56, 10), roofMat);
+              ridgeCap.rotation.z = Math.PI / 2; ridgeCap.position.set(0, h + 0.74, 0); pillar.add(ridgeCap);
+              const finialCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 0.12, 12), finialMat);
+              finialCollar.position.y = h + 0.78; pillar.add(finialCollar);
+              const finial = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 12), finialMat);
+              finial.position.y = h + 0.94; pillar.add(finial);
+
+              // 深大紅亮面雙直行看板：兩柱文字順序依正面觀看方向配置
+              const bannerTex = side === "left"
+                ? createGateBannerTexture("匠心 巧藝 展技能", "#171313", "歡迎蒞臨大甲高工", "#f5d27a")
+                : createGateBannerTexture("學術共育接軌國際", "#f5d27a", "創新 傳承 耀技職", "#171313");
+              const bannerMat = new THREE.MeshLambertMaterial({
+                map: bannerTex,
+                emissive: new THREE.Color("#ffffff"),
+                emissiveMap: bannerTex,
+                emissiveIntensity: 0.08
+              });
+              bannerMat.name = `gateBannerMat_${side}`;
+              gateBannerMaterials.push(bannerMat);
+              const banner = createBox(w * 0.70, shaftH * 0.86, 0.055, bannerMat, 0, baseH + shaftH / 2, d / 2 + 0.045);
+              banner.castShadow = false; banner.receiveShadow = false; pillar.add(banner);
+
+              if (side === "left") {
+                // 左主柱前方兩支橘色白反光條防撞軟柱
+                const bollardA = createSafetyBollard(0.84);
+                bollardA.position.set(0.22, 0, d / 2 + 0.63);
+                const bollardB = createSafetyBollard(0.78);
+                bollardB.position.set(-0.28, 0, d / 2 + 0.95);
+                pillar.add(bollardA, bollardB);
+              } else {
+                // 右主柱左上簷下白色監視器，鏡頭朝向校門外側
+                const cameraWhite = new THREE.MeshStandardMaterial({ color: "#f8fafc", roughness: 0.38, metalness: 0.08 });
+                const cameraDark = new THREE.MeshStandardMaterial({ color: "#111827", roughness: 0.24, metalness: 0.25 });
+                const mount = createBox(0.11, 0.10, 0.18, cameraWhite, -w / 2 - 0.11, h - 0.18, d / 2 + 0.18);
+                mount.rotation.x = -0.18; mount.rotation.z = -0.18; pillar.add(mount);
+                const housing = createBox(0.25, 0.16, 0.34, cameraWhite, -w / 2 - 0.18, h - 0.15, d / 2 + 0.31);
+                housing.rotation.set(0.10, -0.22, 0.12); pillar.add(housing);
+                const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.09, 16), cameraDark);
+                lens.rotation.x = Math.PI / 2;
+                lens.position.set(-w / 2 - 0.18, h - 0.15, d / 2 + 0.51); pillar.add(lens);
+              }
+              return pillar;
+            }
 
             pillars.forEach((p, idx) => {
-              group.add(createBox(p.w, p.h, p.w, pinkBrickMat, p.x, p.h / 2, 0));
-              group.add(createBox(p.w + 0.22, 0.26, p.w + 0.22, creamWallMat, p.x, 0.13, 0));
-              group.add(createBox(p.w + 0.26, 0.18, p.w + 0.26, creamWallMat, p.x, p.h + 0.08, 0));
-              const cap = new THREE.Mesh(new THREE.ConeGeometry(p.w * 0.95, 0.85, 4), redTileMat);
-              cap.rotation.y = Math.PI / 4; cap.position.set(p.x, p.h + 0.58, 0);
-              group.add(cap);
-              if (idx === 1) group.add(createBox(p.w * 0.72, p.h * 0.68, 0.08, welcomeRedMat, p.x, p.h * 0.52, p.w / 2 + 0.04));
-              else if (idx === 2) group.add(createBox(p.w * 0.72, p.h * 0.68, 0.08, noticeBlueMat, p.x, p.h * 0.52, p.w / 2 + 0.04));
+              if (p.main) {
+                const mainPillar = createMainGatePillar(idx === 1 ? "left" : "right", p);
+                mainPillar.position.set(p.x, 0, 0);
+                group.add(mainPillar);
+              } else {
+                // 外側兩座原有輔助柱保持原樣
+                group.add(createBox(p.w, p.h, p.w, pinkBrickMat, p.x, p.h / 2, 0));
+                group.add(createBox(p.w + 0.22, 0.26, p.w + 0.22, creamWallMat, p.x, 0.13, 0));
+                group.add(createBox(p.w + 0.26, 0.18, p.w + 0.26, creamWallMat, p.x, p.h + 0.08, 0));
+                const cap = new THREE.Mesh(new THREE.ConeGeometry(p.w * 0.95, 0.85, 4), redTileMat);
+                cap.rotation.y = Math.PI / 4; cap.position.set(p.x, p.h + 0.58, 0);
+                group.add(cap);
+              }
             });
 
-            const steelMat = new THREE.MeshLambertMaterial({ color: "#cbd5e1" });
-            [{ start: -7.1, end: -4.3 }, { start: -2.9, end: -0.15 }, { start: 0.15, end: 2.9 }, { start: 4.3, end: 7.1 }].forEach((span) => {
-              for (let gx = span.start; gx <= span.end; gx += 0.34) group.add(createBox(0.07, 1.32, 0.22, steelMat, gx, 0.68, 0));
-              const mid = (span.start + span.end) / 2, len = span.end - span.start + 0.1;
-              group.add(createBox(len, 0.08, 0.24, steelMat, mid, 1.32, 0));
-              group.add(createBox(len, 0.08, 0.24, steelMat, mid, 0.16, 0));
+            // 銀灰不鏽鋼菱格交叉電動伸縮門
+            const steelMat = new THREE.MeshStandardMaterial({ color: "#c5cbd1", metalness: 0.76, roughness: 0.30 });
+            const steelEdgeMat = new THREE.MeshStandardMaterial({ color: "#8e979f", metalness: 0.80, roughness: 0.28 });
+            const reflectiveMat = new THREE.MeshBasicMaterial({ color: "#facc15" });
+            const gateSpans = [
+              { start: -7.1, end: -4.3 }, { start: -2.9, end: -0.15 },
+              { start: 0.15, end: 2.9 }, { start: 4.3, end: 7.1 }
+            ];
+            gateSpans.forEach((span) => {
+              const xMin = span.start + 0.04, xMax = span.end - 0.04;
+              const yMin = 0.20, yMax = 1.31, height = yMax - yMin;
+              const mid = (xMin + xMax) / 2, width = xMax - xMin;
+              // 上下框與兩側立框
+              group.add(createBox(width, 0.075, 0.16, steelEdgeMat, mid, yMax, 0));
+              group.add(createBox(width, 0.075, 0.16, steelEdgeMat, mid, yMin, 0));
+              group.add(createBox(0.075, height, 0.16, steelEdgeMat, xMin, (yMin + yMax) / 2, 0));
+              group.add(createBox(0.075, height, 0.16, steelEdgeMat, xMax, (yMin + yMax) / 2, 0));
+
+              // 以裁切線段方式建出完整菱格，不讓斜桿穿出門片邊界
+              function addDiagonal(sign, xBottom) {
+                let t0, t1;
+                if (sign > 0) {
+                  t0 = Math.max(0, (xMin - xBottom) / height);
+                  t1 = Math.min(1, (xMax - xBottom) / height);
+                } else {
+                  t0 = Math.max(0, (xBottom - xMax) / height);
+                  t1 = Math.min(1, (xBottom - xMin) / height);
+                }
+                if (t1 <= t0) return;
+                const x0 = xBottom + sign * height * t0;
+                const x1 = xBottom + sign * height * t1;
+                const y0 = yMin + height * t0;
+                const y1 = yMin + height * t1;
+                const dx = x1 - x0, dy = y1 - y0;
+                const bar = createBox(Math.hypot(dx, dy), 0.043, 0.075, steelMat, (x0 + x1) / 2, (y0 + y1) / 2, 0.012);
+                bar.rotation.z = Math.atan2(dy, dx);
+                group.add(bar);
+              }
+              for (let x = xMin - height; x <= xMax + height; x += 0.46) {
+                addDiagonal(1, x);
+                addDiagonal(-1, x);
+              }
+              // 銀灰弧形上段立桿：照片中伸縮門上緣為一列圓弧回彎的不鏽鋼管。
+              for (let postX = xMin + 0.20; postX <= xMax - 0.20; postX += 0.42) {
+                const archPoints = [
+                  new THREE.Vector3(postX - 0.075, yMin, 0.105),
+                  new THREE.Vector3(postX - 0.075, 1.38, 0.105),
+                  new THREE.Vector3(postX - 0.060, 1.52, 0.105),
+                  new THREE.Vector3(postX, 1.58, 0.105),
+                  new THREE.Vector3(postX + 0.060, 1.52, 0.105),
+                  new THREE.Vector3(postX + 0.075, 1.38, 0.105),
+                  new THREE.Vector3(postX + 0.075, yMin, 0.105)
+                ];
+                const archCurve = new THREE.CatmullRomCurve3(archPoints);
+                const archPost = new THREE.Mesh(new THREE.TubeGeometry(archCurve, 24, 0.027, 8, false), steelEdgeMat);
+                archPost.castShadow = true;
+                group.add(archPost);
+              }
+              // 黃色反光帶位於門片中下段，對應實景可見的黃色識別條。
+              group.add(createBox(Math.max(0.4, width - 0.16), 0.055, 0.028, reflectiveMat, mid, 0.96, 0.115));
             });
+
+            // 電動門機頭及「日光」銘牌
+            const motorMat = new THREE.MeshStandardMaterial({ color: "#aeb7bf", metalness: 0.72, roughness: 0.34 });
+            const motor = createBox(0.78, 0.46, 0.54, motorMat, 6.78, 0.88, -0.02);
+            motor.castShadow = true; group.add(motor);
+            const motorNameMat = new THREE.MeshBasicMaterial({ map: createSignTexture("日光", "#f8fafc", "#7c2d12", false) });
+            group.add(createBox(0.48, 0.20, 0.025, motorNameMat, 6.78, 0.88, 0.263));
 
             group.add(createBox(15.6, 0.05, 0.55, yellowLineMat, 0, 0.03, 1.15));
 
@@ -4661,6 +5024,9 @@
 
   function setNightIllumination(windowGlowIntensity, lampOpacity) {
     emissiveWindowMaterials.forEach((mat) => { mat.emissive.setHex(0xfbbf24); mat.emissiveIntensity = windowGlowIntensity; });
+    // 校門雙直行看板：日間維持低亮度、夜間提升柔和發光；不改動其他建築照明。
+    const gateGlow = windowGlowIntensity >= 0.70 ? 0.42 : windowGlowIntensity >= 0.40 ? 0.25 : 0.08;
+    gateBannerMaterials.forEach((mat) => { mat.emissiveIntensity = gateGlow; });
     streetLampBulbs.forEach((bMat) => bMat.color.setHex(lampOpacity > 0.1 ? 0xfef08a : 0x94a3b8));
     streetLampGlowSprites.forEach((sMat) => { sMat.opacity = lampOpacity; });
   }
